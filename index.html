@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Space Journey: Mission Earth</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Arial', sans-serif; }
+        canvas { display: block; }
+        
+        /* Pantalla de Inicio */
+        #ui-inicio {
+            position: absolute; width: 100%; height: 100%;
+            background: radial-gradient(circle, #1a1a2e 0%, #000 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: white; z-index: 10;
+        }
+        #btn-jugar {
+            padding: 15px 40px; font-size: 24px; cursor: pointer;
+            background: #00d2ff; border: none; border-radius: 50px; color: white;
+            box-shadow: 0 0 20px #00d2ff; transition: 0.3s;
+        }
+        #btn-jugar:hover { transform: scale(1.1); }
+
+        /* HUD del Juego */
+        #hud {
+            position: absolute; top: 10px; width: 100%;
+            display: none; justify-content: center; color: white; z-index: 5;
+        }
+        #barra-progreso {
+            width: 60%; height: 20px; background: rgba(255,255,255,0.2);
+            border-radius: 10px; overflow: hidden;
+        }
+        #relleno { width: 0%; height: 100%; background: #00ff88; transition: 0.1s; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-inicio">
+        <h1>MISIÓN: LA TIERRA</h1>
+        <p>Destruye meteoritos y llega a los planetas</p>
+        <button id="btn-jugar">DESPEGAR</button>
+    </div>
+
+    <div id="hud">
+        <div style="margin-right: 20px;">Nivel: <span id="txt-nivel">Marte</span></div>
+        <div id="barra-progreso"><div id="relleno"></div></div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const hud = document.getElementById('hud');
+    const inicio = document.getElementById('ui-inicio');
+    const btnJugar = document.getElementById('btn-jugar');
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    // --- CONFIGURACIÓN ---
+    let juegoActivo = false;
+    let progreso = 0;
+    let nivelActual = 0;
+    const planetas = ["Marte", "Júpiter", "Saturno", "La Tierra"];
+    
+    const nave = {
+        x: canvas.width / 2,
+        y: canvas.height - 100,
+        w: 50,
+        h: 60,
+        nivelArma: 1
+    };
+
+    const proyectiles = [];
+    const meteoritos = [];
+    const powerUps = [];
+    const estrellas = Array(100).fill().map(() => ({ x: Math.random() * canvas.width, y: Math.random() * canvas.height, s: Math.random() * 2 }));
+
+    // --- CONTROLES MÓVILES/PC ---
+    const moverNave = (e) => {
+        if (!juegoActivo) return;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        nave.x = clientX;
+        nave.y = clientY - 50;
+    };
+
+    canvas.addEventListener('mousemove', moverNave);
+    canvas.addEventListener('touchmove', (e) => { e.preventDefault(); moverNave(e); }, { passive: false });
+
+    // --- LÓGICA ---
+    function disparar() {
+        if (!juegoActivo) return;
+        // Arma izquierda y derecha
+        proyectiles.push({ x: nave.x - 20, y: nave.y, v: 10 });
+        proyectiles.push({ x: nave.x + 20, y: nave.y, v: 10 });
+        // Arma central si tiene mejora
+        if (nave.nivelArma >= 2) proyectiles.push({ x: nave.x, y: nave.y - 20, v: 12 });
+    }
+
+    function crearMeteorito() {
+        if (!juegoActivo) return;
+        meteoritos.push({
+            x: Math.random() * canvas.width,
+            y: -50,
+            v: 2 + Math.random() * 3,
+            r: 20 + Math.random() * 30,
+            hp: 2
+        });
+    }
+
+    function crearPowerUp() {
+        if (!juegoActivo) return;
+        if (Math.random() < 0.05) { // 5% de probabilidad
+            powerUps.push({
+                x: Math.random() * canvas.width,
+                y: -20,
+                v: 3,
+                color: `hsl(${Math.random() * 360}, 100%, 50%)`
+            });
+        }
+    }
+
+    // --- DIBUJO ---
+    function dibujar() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Estrellas
+        ctx.fillStyle = '#fff';
+        estrellas.forEach(s => {
+            s.y += 1;
+            if (s.y > canvas.height) s.y = 0;
+            ctx.fillRect(s.x, s.y, s.s, s.s);
+        });
+
+        if (!juegoActivo) return requestAnimationFrame(dibujar);
+
+        // Dibujar Nave
+        ctx.fillStyle = '#00d2ff';
+        // Cuerpo
+        ctx.beginPath();
+        ctx.moveTo(nave.x, nave.y - 30);
+        ctx.lineTo(nave.x - 25, nave.y + 30);
+        ctx.lineTo(nave.x + 25, nave.y + 30);
+        ctx.fill();
+        // Armas laterales
+        ctx.fillStyle = '#ff4444';
+        ctx.fillRect(nave.x - 30, nave.y + 10, 10, 20);
+        ctx.fillRect(nave.x + 20, nave.y + 10, 10, 20);
+
+        // Proyectiles
+        proyectiles.forEach((p, i) => {
+            p.y -= p.v;
+            ctx.fillStyle = nave.nivelArma >= 2 ? '#00ffff' : '#ffff00';
+            ctx.fillRect(p.x - 2, p.y, 4, 15);
+            if (p.y < 0) proyectiles.splice(i, 1);
+        });
+
+        // Meteoritos (con textura de puntos)
+        meteoritos.forEach((m, i) => {
+            m.y += m.v;
+            ctx.fillStyle = '#555';
+            ctx.beginPath();
+            ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+            ctx.fill();
+            // "Textura" simple
+            ctx.fillStyle = '#333';
+            ctx.beginPath(); ctx.arc(m.x - 5, m.y - 5, 5, 0, 6); ctx.fill();
+
+            if (m.y > canvas.height + 50) meteoritos.splice(i, 1);
+
+            // Colisión con proyectiles
+            proyectiles.forEach((p, pi) => {
+                let dist = Math.hypot(p.x - m.x, p.y - m.y);
+                if (dist < m.r) {
+                    m.hp--;
+                    proyectiles.splice(pi, 1);
+                    if (m.hp <= 0) meteoritos.splice(i, 1);
+                }
+            });
+        });
+
+        // Power-ups (Bolitas de colores)
+        powerUps.forEach((pw, i) => {
+            pw.y += pw.v;
+            ctx.fillStyle = pw.color;
+            ctx.beginPath(); ctx.arc(pw.x, pw.y, 10, 0, Math.PI * 2); ctx.fill();
+            
+            // Colisión con nave
+            if (Math.hypot(nave.x - pw.x, nave.y - pw.y) < 40) {
+                nave.nivelArma++;
+                powerUps.splice(i, 1);
+            }
+        });
+
+        // Progreso
+        progreso += 0.1;
+        document.getElementById('relleno').style.width = (progreso % 100) + '%';
+        if (progreso % 100 < 0.1 && progreso > 1) {
+            nivelActual = (nivelActual + 1) % planetas.length;
+            document.getElementById('txt-nivel').innerText = planetas[nivelActual];
+        }
+
+        requestAnimationFrame(dibujar);
+    }
+
+    btnJugar.onclick = () => {
+        inicio.style.display = 'none';
+        hud.style.display = 'flex';
+        juegoActivo = true;
+        setInterval(disparar, 300);
+        setInterval(crearMeteorito, 1000);
+        setInterval(crearPowerUp, 2000);
+    };
+
+    dibujar();
+</script>
+</body>
+</html>
